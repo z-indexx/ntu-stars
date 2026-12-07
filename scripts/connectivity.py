@@ -81,7 +81,8 @@ def main() -> int:
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
-    except BaseException as e:  # noqa: BLE001
+        exit_code = main()
+    except Exception as e:  # noqa: BLE001 - class name only, never a traceback
         print(f"error: {error_name(e)}")
-        sys.exit(1)
+        exit_code = 1
+    sys.exit(exit_code)

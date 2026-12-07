@@ -17,6 +17,24 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(r.indexes["18130"], (22, 0))
         self.assertEqual(r.indexes["18137"], (22, 3))
 
+    def test_real_course_schedules(self):
+        r = ntu.parse_vacancy_page(fixture("ntu_lk5001.html"), expected_code="LK5001")
+        self.assertEqual(set(r.schedules), set(r.indexes))  # header row not included
+        self.assertEqual(r.schedules["18129"], [("TUT", "W", "1030-1150"), ("TUT", "M", "1030-1150")])
+        self.assertEqual(ntu.format_schedule(r.schedules["18129"]), "TUT MON 1030-1150 WED 1030-1150")
+        self.assertEqual(ntu.format_schedule(r.schedules["18133"]), "TUT TUE 1030-1150 THU 1030-1150")
+
+    def test_format_schedule_groups_types_and_sorts_days(self):
+        classes = [("LEC", "TH", "1030-1230"), ("LEC", "M", "1230-1430"), ("TUT", "W", "1230-1330"),
+                   ("LAB", "F", "0930-1130"), ("LEC", "M", "1230-1430")]  # duplicate row
+        self.assertEqual(ntu.format_schedule(classes),
+                         "LEC MON 1230-1430 THU 1030-1230 · TUT WED 1230-1330 · LAB FRI 0930-1130")
+
+    def test_format_schedule_odd_values(self):
+        self.assertEqual(ntu.format_schedule([("SEM", "", "")]), "SEM")
+        self.assertEqual(ntu.format_schedule([("LEC", "SAT?", "0900-1000")]), "LEC SAT? 0900-1000")
+        self.assertEqual(ntu.format_schedule([]), "")
+
     def test_closed_notice(self):
         self.assertEqual(ntu.parse_vacancy_page(fixture("ntu_closed.html")).kind, "closed")
 
@@ -50,6 +68,7 @@ class ParseTests(unittest.TestCase):
         r = ntu.parse_vacancy_page(html)
         self.assertEqual(r.semester, "2027_S")
         self.assertEqual(r.indexes, {"123456": (3, 0)})
+        self.assertEqual(r.schedules, {})  # fewer than 7 columns: no class times, still fine
 
 
 class RetryAfterTests(unittest.TestCase):

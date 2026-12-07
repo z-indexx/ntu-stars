@@ -174,8 +174,11 @@ class Bot:
         extra = ""
         if item.get("source") == NTUMODS and item.get("at"):
             extra = f", data {alerts.age_text(item['at'], item['checked'] or self.now())}"
-        return (f"{head}: {item['vac']} vacancies, {item['wait']} waitlist, {mark} "
+        line = (f"{head}: {item['vac']} vacancies, {item['wait']} waitlist, {mark} "
                 f"(checked {when} via {item['source']}{extra})")
+        if item.get("sched"):
+            line += f"\n    {item['sched']}"
+        return line
 
     # --- lifecycle ------------------------------------------------------------
     def start(self) -> None:
@@ -351,6 +354,7 @@ class Bot:
                     self.reply(f"Index {index} isn't in {code} ({source}). "
                                f"Its indexes are: {listed}. Not added.")
                     return
+                self.update_sched(item, obs)
                 self.apply(item, obs.indexes[index], obs.at, source)
                 self._add(item)
                 self.reply(f"Now watching {code} {index}.\n{self.fmt_item(item)}")
@@ -451,6 +455,13 @@ class Bot:
         self.reply("\n".join(lines))
 
     # --- checking ----------------------------------------------------------------
+    @staticmethod
+    def update_sched(item: dict, obs) -> None:
+        """Class times come from NTU only; keep the last known ones (NTUMods has none)."""
+        classes = (obs.schedules or {}).get(item["index"])
+        if classes:
+            item["sched"] = ntu.format_schedule(classes) or item.get("sched")
+
     def apply(self, item: dict, pair: tuple[int, int], data_at: float, source: str) -> None:
         vac, wait = pair
         avail = alerts.is_available(vac, wait, item.get("waitlist", False))
@@ -497,6 +508,7 @@ class Bot:
                 self.send(f"⚠️ Index {index} isn't listed in {code}. "
                           f"Remove it with /remove {code} {index}")
             return
+        self.update_sched(item, obs)
         vac, wait = pair
         event = alerts.transition(item["avail"],
                                   alerts.is_available(vac, wait, item.get("waitlist", False)))
@@ -504,7 +516,8 @@ class Bot:
             age = alerts.age_text(obs.at, self.now())
             sent = self.send(
                 f"🟢 VACANCY: {code} index {index}\n"
-                f"Vacancies: {vac}, waitlist: {wait}\n"
+                + (f"{item['sched']}\n" if item.get("sched") else "")
+                + f"Vacancies: {vac}, waitlist: {wait}\n"
                 f"Data: {age} (via {result.source})\n"
                 "Go to STARS now!"
             )

@@ -48,6 +48,7 @@ def new_item(code: str, index: str, now: float, waitlist: bool = False) -> dict:
         "at": None,            # data timestamp
         "checked": None,       # when we checked
         "source": None,        # "NTU" | "NTUMods"
+        "sched": None,         # class times, e.g. "LEC MON 1230-1430 · TUT WED 1230-1330" (from NTU)
     }
 
 

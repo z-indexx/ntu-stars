@@ -69,8 +69,8 @@ class FakeNtu:
         self.calls = []
         self.fail = None
 
-    def set(self, code, indexes):
-        self.pages[code] = ntu.CourseResult("ok", "2026_2", dict(indexes))
+    def set(self, code, indexes, schedules=None):
+        self.pages[code] = ntu.CourseResult("ok", "2026_2", dict(indexes), dict(schedules or {}))
 
     def __call__(self, code):
         self.calls.append(code)
@@ -220,6 +220,50 @@ class CommandHandlingTests(BotTestCase):
         self.assertIn("/help", msg)
 
 
+SCHED = {"12345": [("LEC", "M", "1230-1430"), ("LEC", "TH", "1030-1230"), ("TUT", "W", "1230-1330")]}
+SCHED_TEXT = "LEC MON 1230-1430 THU 1030-1230 · TUT WED 1230-1330"
+
+
+class ScheduleTests(BotTestCase):
+    def test_add_list_and_alert_show_class_times(self):
+        bot = self.make()
+        self.ntu.set("AB1234", {"12345": (0, 3)}, SCHED)
+        [msg] = self.say(bot, "/add AB1234 12345")
+        self.assertIn(f"\n    {SCHED_TEXT}", msg)
+        [msg] = self.say(bot, "/list")
+        self.assertIn(SCHED_TEXT, msg)
+        self.tg.sent.clear()
+        self.ntu.set("AB1234", {"12345": (2, 0)}, SCHED)
+        bot.run_check()
+        [alert] = self.tg.sent
+        self.assertTrue(alert.startswith(f"🟢 VACANCY: AB1234 index 12345\n{SCHED_TEXT}\nVacancies: 2"))
+
+    def test_added_while_closed_gets_times_at_first_check(self):
+        self.start = sgt(2026, 12, 7, 23, 0)
+        bot = self.make()
+        self.say(bot, "/add AB1234 12345")
+        self.assertIsNone(bot.state["watch"][0]["sched"])
+        self.clock.t = sgt(2026, 12, 8, 9, 5)
+        self.ntu.set("AB1234", {"12345": (0, 3)}, SCHED)
+        bot.run_check()
+        self.assertEqual(bot.state["watch"][0]["sched"], SCHED_TEXT)
+
+    def test_times_kept_when_data_comes_from_ntumods(self):
+        bot = self.make()
+        item = st.new_item("AB1234", "12345", 0)
+        item["sched"] = SCHED_TEXT
+        bot.state["watch"].append(item)
+        bot.sources.mode = "ntumods"
+        bot.run_check()  # NTUMods sample: AB1234 12345 = (0, 4), no class times
+        self.assertEqual(item["source"], "NTUMods")
+        self.assertEqual(item["sched"], SCHED_TEXT)
+
+    def test_no_times_line_without_schedule(self):
+        bot = self.make()
+        [msg] = self.say(bot, "/add AB1234 12345")
+        self.assertNotIn("\n    ", msg)
+
+
 class AlertFlowTests(BotTestCase):
     def test_alert_on_transition_only_waitlist_rule(self):
         bot = self.make()
@@ -356,10 +400,10 @@ class ShiftTests(BotTestCase):
     def test_run_logs_are_generic(self):
         bot = self.make()
         self.tg.queue("/add AB1234 12345")
-        self.ntu.set("AB1234", {"12345": (9, 0)})
+        self.ntu.set("AB1234", {"12345": (9, 0)}, SCHED)
         logs = self.run_bot(bot)
         self.assertIn("check ok", logs)
-        for leak in ("AB1234", "12345", CHAT, "vacanc", "VACANCY"):
+        for leak in ("AB1234", "12345", CHAT, "vacanc", "VACANCY", "LEC", "MON", "1230"):
             self.assertNotIn(leak, logs)
 
     def test_paused_makes_no_requests(self):

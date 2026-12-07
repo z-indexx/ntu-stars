@@ -49,11 +49,15 @@ previous shift (self-dispatch) ────────┘      │
 | `/add AB1234 12345 yes` | Same, but alert only when vacancies > 0 **and** vacancies > waitlist. Send `/add` again with `yes` or `no` to change the rule of an index you already watch. |
 | `/remove AB1234 12345` | Stop watching one index |
 | `/remove AB1234` | Stop watching every index of that course |
-| `/list` | Watchlist with the latest numbers and when they were checked |
+| `/list` | Watchlist with the latest numbers, when they were checked, and each index's class times |
 | `/check` | Check now |
 | `/pause`, `/resume` | Turn automatic checks off and on |
 | `/status` | Data source in use, last check time, shift end time, recent errors |
 | `/help` | Help |
+
+Replies and alerts show each index's class times from NTU's page under it, e.g.
+`LEC MON 1230-1430 THU 1030-1230 · TUT WED 1230-1330` (no venues). They are kept while the bot is on the
+NTUMods fallback, which has no timetable. For indexes added overnight they appear after the first check at 09:00.
 
 The bot only answers your own chat (`TELEGRAM_CHAT_ID`) and silently ignores everyone else.
 The watchlist holds up to 20 indexes.

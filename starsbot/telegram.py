@@ -11,6 +11,31 @@ import urllib.error
 import urllib.request
 
 
+MAX_MESSAGE_CHARS = 4000  # Telegram's limit is 4096
+
+
+def split_message(text: str, limit: int = MAX_MESSAGE_CHARS) -> list[str]:
+    """Split a long message into chunks at line breaks (hard-cut only overlong lines)."""
+    chunks: list[str] = []
+    current = ""
+    for line in text.split("\n"):
+        while len(line) > limit:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(line[:limit])
+            line = line[limit:]
+        candidate = f"{current}\n{line}" if current else line
+        if len(candidate) > limit:
+            chunks.append(current)
+            current = line
+        else:
+            current = candidate
+    if current or not chunks:
+        chunks.append(current)
+    return chunks
+
+
 class TelegramError(Exception):
     def __init__(self, kind: str, retry_after: float | None = None):
         super().__init__(kind)
@@ -59,16 +84,17 @@ class Telegram:
         return result if isinstance(result, list) else []
 
     def send(self, chat_id: str, text: str) -> None:
-        params = {"chat_id": chat_id, "text": text[:4000],
-                  "link_preview_options": {"is_disabled": True}}
-        try:
-            self.call("sendMessage", params)
-        except TelegramError as e:
-            if e.retry_after and e.retry_after <= 30:
-                self._sleep(e.retry_after)
+        for chunk in split_message(text):
+            params = {"chat_id": chat_id, "text": chunk,
+                      "link_preview_options": {"is_disabled": True}}
+            try:
                 self.call("sendMessage", params)
-            else:
-                raise
+            except TelegramError as e:
+                if e.retry_after and e.retry_after <= 30:
+                    self._sleep(e.retry_after)
+                    self.call("sendMessage", params)
+                else:
+                    raise
 
     def delete_webhook(self) -> None:
         self.call("deleteWebhook", {"drop_pending_updates": False})

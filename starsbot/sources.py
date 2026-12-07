@@ -30,6 +30,7 @@ class Obs:
     kind: str  # "ok" | "not_offered" | "missing" (course absent from NTUMods)
     indexes: dict[str, tuple[int, int]] = field(default_factory=dict)
     at: float = 0.0  # when the data was fetched at its source
+    schedules: dict = field(default_factory=dict)  # NTU only: index -> class rows
 
 
 @dataclass
@@ -81,7 +82,7 @@ class Sources:
             if elapsed > SLOW_REPLY_SECONDS:
                 slow = True
             kind = "ok" if result.kind == "ok" else "not_offered"
-            out[code] = Obs(kind, result.indexes, self._clock())
+            out[code] = Obs(kind, result.indexes, self._clock(), result.schedules)
         return out, slow
 
     def _on_ntu_success(self, slow: bool) -> None:

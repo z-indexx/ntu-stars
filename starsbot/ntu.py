@@ -71,6 +71,29 @@ class CourseResult:
     kind: str  # "ok" | "closed" | "not_offered"
     semester: str | None = None  # e.g. "2026_2"
     indexes: dict[str, tuple[int, int]] = field(default_factory=dict)
+    # index -> [(class type, day, time)], e.g. ("TUT", "W", "1030-1150")
+    schedules: dict[str, list[tuple[str, str, str]]] = field(default_factory=dict)
+
+
+DAY_LABELS = {"M": "MON", "T": "TUE", "W": "WED", "TH": "THU", "F": "FRI", "S": "SAT", "SU": "SUN"}
+_DAY_ORDER = {code: i for i, code in enumerate(["M", "T", "W", "TH", "F", "S", "SU"])}
+
+
+def format_schedule(classes: list[tuple[str, str, str]]) -> str:
+    """'LEC MON 1230-1430 THU 1030-1230 · TUT WED 1230-1330' (types in page order, days Mon->Sun)."""
+    by_type: dict[str, set[tuple[str, str]]] = {}
+    for ctype, day, time_ in classes:
+        if not ctype:
+            continue
+        slots = by_type.setdefault(ctype, set())
+        if day or time_:
+            slots.add((day, time_))
+    parts = []
+    for ctype, slots in by_type.items():
+        ordered = sorted(slots, key=lambda s: (_DAY_ORDER.get(s[0], 99), s[0], s[1]))
+        words = [ctype] + [" ".join(x for x in (DAY_LABELS.get(d, d), t) if x) for d, t in ordered]
+        parts.append(" ".join(words))
+    return " · ".join(parts)
 
 
 def _cell_text(raw: str) -> str:
@@ -97,6 +120,8 @@ def parse_vacancy_page(html: str, expected_code: str | None = None) -> CourseRes
             raise NtuUnrecognisedPage("course mismatch")
 
     indexes: dict[str, tuple[int, int]] = {}
+    schedules: dict[str, list[tuple[str, str, str]]] = {}
+    current: str | None = None  # index whose class rows we are reading
     for row in _TR_RE.findall(html):
         cells = [_cell_text(c) for c in _TD_RE.findall(row)]
         if len(cells) < 3:
@@ -106,11 +131,16 @@ def parse_vacancy_page(html: str, expected_code: str | None = None) -> CourseRes
             if not (_INT_RE.fullmatch(vac) and _INT_RE.fullmatch(wait)):
                 raise NtuUnrecognisedPage("bad numbers")
             indexes.setdefault(first, (int(vac), int(wait)))
-        # anything else: header row or a continuation row (blank first cells)
+            current = first
+        elif first or vac or wait:
+            current = None  # header row or something else: not a class row
+        # columns: index, vacancies, waitlist, type, group, day, time, venue
+        if current is not None and len(cells) >= 7:
+            schedules.setdefault(current, []).append((cells[3], cells[5], cells[6]))
 
     if not indexes:
         raise NtuUnrecognisedPage("no index rows")
-    return CourseResult("ok", semester, indexes)
+    return CourseResult("ok", semester, indexes, schedules)
 
 
 def parse_retry_after(value: str | None, now: float | None = None) -> float | None:

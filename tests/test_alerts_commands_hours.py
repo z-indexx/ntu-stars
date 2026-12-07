@@ -6,11 +6,19 @@ from tests.helpers import sgt
 
 
 class AlertTests(unittest.TestCase):
-    def test_availability_rule(self):
+    def test_default_rule_ignores_waitlist(self):
         self.assertTrue(alerts.is_available(3, 2))
-        self.assertFalse(alerts.is_available(2, 2))
+        self.assertTrue(alerts.is_available(2, 2))
+        self.assertTrue(alerts.is_available(1, 5))
         self.assertFalse(alerts.is_available(0, 0))
-        self.assertFalse(alerts.is_available(1, 5))
+        self.assertFalse(alerts.is_available(0, 5))
+
+    def test_waitlist_rule(self):
+        self.assertTrue(alerts.is_available(3, 2, use_waitlist=True))
+        self.assertFalse(alerts.is_available(2, 2, use_waitlist=True))
+        self.assertFalse(alerts.is_available(1, 5, use_waitlist=True))
+        self.assertFalse(alerts.is_available(0, 0, use_waitlist=True))
+        self.assertTrue(alerts.is_available(1, 0, use_waitlist=True))
 
     def test_transitions(self):
         self.assertEqual(alerts.transition(False, True), alerts.OPENED)
@@ -29,6 +37,14 @@ class CommandTests(unittest.TestCase):
     def test_add(self):
         c = parse_command("/add ab1234 12345")
         self.assertEqual((c.name, c.code, c.index, c.error), ("add", "AB1234", "12345", None))
+
+    def test_add_waitlist_flag(self):
+        self.assertFalse(parse_command("/add AB1234 12345").waitlist)
+        self.assertFalse(parse_command("/add AB1234 12345 no").waitlist)
+        c = parse_command("/add AB1234 12345 YES")
+        self.assertEqual((c.waitlist, c.error), (True, None))
+        self.assertIsNotNone(parse_command("/add AB1234 12345 maybe").error)
+        self.assertIsNotNone(parse_command("/add AB1234 12345 yes extra").error)
 
     def test_add_with_bot_suffix_and_spaces(self):
         c = parse_command("  /ADD@my_test_bot   AB1234   123456 ")

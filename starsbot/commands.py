@@ -9,7 +9,7 @@ INDEX_RE = re.compile(r"^\d{5,6}$")
 MAX_WATCH = 20
 
 COMMANDS = [
-    ("add", "CODE INDEX - watch a course index"),
+    ("add", "CODE INDEX [yes] - watch an index (yes: must beat waitlist)"),
     ("remove", "CODE [INDEX] - stop watching"),
     ("list", "Watchlist with latest numbers"),
     ("check", "Check now"),
@@ -20,7 +20,9 @@ COMMANDS = [
 ]
 _KNOWN = {name for name, _ in COMMANDS} | {"start"}
 
-ADD_USAGE = "Usage: /add CODE INDEX (e.g. /add AB1234 12345)"
+ADD_USAGE = ("Usage: /add CODE INDEX [yes|no] (e.g. /add AB1234 12345)\n"
+             "no (default): alert when vacancies > 0\n"
+             "yes: alert only when vacancies > 0 and vacancies > waitlist")
 REMOVE_USAGE = "Usage: /remove CODE INDEX, or /remove CODE to drop every index of that course"
 
 
@@ -30,6 +32,7 @@ class Command:
     code: str | None = None
     index: str | None = None
     error: str | None = None
+    waitlist: bool = False  # "/add ... yes": also require vacancies > waitlist
 
 
 def _validate(code: str, index: str | None) -> str | None:
@@ -54,11 +57,17 @@ def parse_command(text: str) -> Command | None:
         name = "help"
 
     if name == "add":
-        if len(args) != 2:
+        if len(args) not in (2, 3):
             return Command(name, error=ADD_USAGE)
         code, index = args[0].upper(), args[1]
         err = _validate(code, index)
-        return Command(name, code, index, error=err and f"{err}\n{ADD_USAGE}")
+        waitlist = False
+        if not err and len(args) == 3:
+            flag = args[2].lower()
+            if flag not in ("yes", "no"):
+                err = "The optional third word must be yes or no."
+            waitlist = flag == "yes"
+        return Command(name, code, index, error=err and f"{err}\n{ADD_USAGE}", waitlist=waitlist)
 
     if name == "remove":
         if len(args) not in (1, 2):

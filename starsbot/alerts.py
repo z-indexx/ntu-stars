@@ -1,6 +1,8 @@
 """Alert rule.
 
-An index is "available" when vacancies > 0 and vacancies > waitlist.
+Per watched index, one of two rules:
+  default ("no"):  available when vacancies > 0
+  "yes" (waitlist): available when vacancies > 0 and vacancies > waitlist
 Alert only on the transition not-available -> available (unknown counts as
 not available), send a short note when it fills again, nothing otherwise.
 """
@@ -10,8 +12,14 @@ OPENED = "opened"
 FILLED = "filled"
 
 
-def is_available(vacancies: int, waitlist: int) -> bool:
-    return vacancies > 0 and vacancies > waitlist
+def is_available(vacancies: int, waitlist: int, use_waitlist: bool = False) -> bool:
+    if use_waitlist:
+        return vacancies > 0 and vacancies > waitlist
+    return vacancies > 0
+
+
+def rule_text(use_waitlist: bool) -> str:
+    return "vacancies > 0 and > waitlist" if use_waitlist else "vacancies > 0"
 
 
 def transition(previous: bool | None, current: bool) -> str | None:

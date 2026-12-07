@@ -36,7 +36,9 @@ MAX_ERRORS_KEPT = 5
 
 HELP_TEXT = (
     "I watch NTU course indexes and tell you when one has a vacancy.\n\n"
-    "/add CODE INDEX - watch an index (e.g. /add AB1234 12345)\n"
+    "/add CODE INDEX - watch an index; alert when vacancies > 0 (e.g. /add AB1234 12345)\n"
+    "/add CODE INDEX yes - alert only when vacancies > 0 and vacancies > waitlist\n"
+    "   (send /add again with yes or no to change an index's rule)\n"
     "/remove CODE INDEX - stop watching one index\n"
     "/remove CODE - stop watching every index of a course\n"
     "/list - watchlist with the latest numbers\n"
@@ -44,7 +46,6 @@ HELP_TEXT = (
     "/pause, /resume - stop or restart automatic checks\n"
     "/status - data source, last check, shift end, recent errors\n"
     "/help - this message\n\n"
-    "An index counts as available when vacancies > 0 and vacancies > waitlist. "
     "I alert once when it becomes available and send a short note when it fills again. "
     f"Up to {MAX_WATCH} indexes. NTU's page is only open 09:00-22:00 Singapore time."
 )
@@ -168,6 +169,7 @@ class Bot:
         if item["vac"] is None:
             return f"{head}: not checked yet"
         mark = "✅ available" if item["avail"] else "not available"
+        mark += f" [rule: {alerts.rule_text(item.get('waitlist', False))}]"
         when = self.hm(item["checked"]) if item.get("checked") else "?"
         extra = ""
         if item.get("source") == NTUMODS and item.get("at"):
@@ -316,13 +318,22 @@ class Bot:
 
     def cmd_add(self, cmd) -> None:
         code, index = cmd.code, cmd.index
-        if self.find(code, index):
-            self.reply(f"Already watching {code} {index}.")
+        existing = self.find(code, index)
+        if existing:
+            rule = alerts.rule_text(cmd.waitlist)
+            if existing.get("waitlist", False) == cmd.waitlist:
+                self.reply(f"Already watching {code} {index} (alert when {rule}).")
+                return
+            existing["waitlist"] = cmd.waitlist
+            if existing["vac"] is not None:  # re-evaluate quietly; the reply shows the numbers
+                existing["avail"] = alerts.is_available(existing["vac"], existing["wait"], cmd.waitlist)
+            self.urgent = True
+            self.reply(f"Updated {code} {index}: alert when {rule}.\n{self.fmt_item(existing)}")
             return
         if len(self.state["watch"]) >= MAX_WATCH:
             self.reply(f"Your watchlist is full ({MAX_WATCH} indexes). /remove one first.")
             return
-        item = new_item(code, index, self.now())
+        item = new_item(code, index, self.now(), cmd.waitlist)
         if not self.is_open_now():
             self._add(item)
             self.reply(f"Added {code} {index}. NTU's page is closed until 9:00 SGT, "
@@ -442,7 +453,8 @@ class Bot:
     # --- checking ----------------------------------------------------------------
     def apply(self, item: dict, pair: tuple[int, int], data_at: float, source: str) -> None:
         vac, wait = pair
-        item.update(vac=vac, wait=wait, avail=alerts.is_available(vac, wait), at=data_at,
+        avail = alerts.is_available(vac, wait, item.get("waitlist", False))
+        item.update(vac=vac, wait=wait, avail=avail, at=data_at,
                     checked=self.now(), source=source, status="ok")
 
     def run_check(self) -> bool | None:
@@ -486,7 +498,8 @@ class Bot:
                           f"Remove it with /remove {code} {index}")
             return
         vac, wait = pair
-        event = alerts.transition(item["avail"], alerts.is_available(vac, wait))
+        event = alerts.transition(item["avail"],
+                                  alerts.is_available(vac, wait, item.get("waitlist", False)))
         if event == alerts.OPENED:
             age = alerts.age_text(obs.at, self.now())
             sent = self.send(

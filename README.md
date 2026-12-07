@@ -26,7 +26,11 @@ previous shift (self-dispatch) ────────┘      │
   (GitHub > repo > Settings > Secrets and variables > Actions > Variables).
 * **Politeness.** One request per distinct course per check, sequential, 10 s timeout, generic User-Agent.
   On errors, HTTP 429/503 or slow replies it backs off exponentially (up to 10 min) and respects `Retry-After`.
-* **Alert rule.** An index is *available* when vacancies > 0 **and** vacancies > waitlist.
+* **Alert rule** (chosen per index when you `/add` it):
+  * default (`no`): *available* when vacancies > 0
+  * `yes`: *available* only when vacancies > 0 **and** vacancies > waitlist (useful when the
+    waitlist gets the seats first)
+
   You get one alert when it becomes available (with vacancies, waitlist and data age), and a short
   note when it fills again. There are no repeat alerts while it stays available.
 * **Shifts.** `concurrency: poller` allows one running shift plus one pending one. About 2 minutes before a
@@ -41,7 +45,8 @@ previous shift (self-dispatch) ────────┘      │
 
 | Command | What it does |
 |---|---|
-| `/add AB1234 12345` | Watch index 12345 of course AB1234. While NTU's page is open it checks the index exists and replies with its current numbers. |
+| `/add AB1234 12345` | Watch index 12345 of course AB1234 and alert when vacancies > 0. While NTU's page is open it checks the index exists and replies with its current numbers. |
+| `/add AB1234 12345 yes` | Same, but alert only when vacancies > 0 **and** vacancies > waitlist. Send `/add` again with `yes` or `no` to change the rule of an index you already watch. |
 | `/remove AB1234 12345` | Stop watching one index |
 | `/remove AB1234` | Stop watching every index of that course |
 | `/list` | Watchlist with the latest numbers and when they were checked |

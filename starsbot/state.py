@@ -35,10 +35,11 @@ def default_state() -> dict:
     return copy.deepcopy(DEFAULT_STATE)
 
 
-def new_item(code: str, index: str, now: float) -> dict:
+def new_item(code: str, index: str, now: float, waitlist: bool = False) -> dict:
     return {
         "code": code,
         "index": index,
+        "waitlist": waitlist,  # True: also require vacancies > waitlist
         "added": now,
         "status": "pending",   # pending | ok | missing | not_offered
         "avail": None,         # None (unknown) | True | False

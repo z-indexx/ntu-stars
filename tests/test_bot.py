@@ -149,6 +149,29 @@ class CommandHandlingTests(BotTestCase):
         self.assertEqual(self.ntu.calls, [])
         self.assertEqual(bot.state["watch"][0]["status"], "pending")
 
+    def test_add_rule_shown_and_changeable(self):
+        bot = self.make()
+        [msg] = self.say(bot, "/add AB1234 12346")
+        self.assertIn("[rule: vacancies > 0]", msg)
+        self.assertFalse(bot.state["watch"][0]["waitlist"])
+        [msg] = self.say(bot, "/add AB1234 12346")
+        self.assertIn("Already watching", msg)
+        bot.urgent = False
+        [msg] = self.say(bot, "/add AB1234 12346 yes")
+        self.assertIn("Updated AB1234 12346: alert when vacancies > 0 and > waitlist", msg)
+        self.assertTrue(bot.state["watch"][0]["waitlist"])
+        self.assertTrue(bot.urgent)
+        self.assertEqual(len(bot.state["watch"]), 1)
+        self.assertEqual(self.ntu.calls.count("AB1234"), 1)  # rule change needs no request
+
+    def test_add_yes_sets_rule_from_current_numbers(self):
+        bot = self.make()
+        self.ntu.set("AB1234", {"12345": (2, 3)})
+        [msg] = self.say(bot, "/add AB1234 12345 yes")
+        self.assertIn("not available [rule: vacancies > 0 and > waitlist]", msg)
+        [msg] = self.say(bot, "/add AB1234 12345 no")
+        self.assertIn("✅ available [rule: vacancies > 0]", msg)
+
     def test_watchlist_cap(self):
         bot = self.make()
         for i in range(poller.MAX_WATCH):
@@ -198,9 +221,9 @@ class CommandHandlingTests(BotTestCase):
 
 
 class AlertFlowTests(BotTestCase):
-    def test_alert_on_transition_only(self):
+    def test_alert_on_transition_only_waitlist_rule(self):
         bot = self.make()
-        self.say(bot, "/add AB1234 12345")  # 0 vac / 3 wait -> not available
+        self.say(bot, "/add AB1234 12345 yes")  # 0 vac / 3 wait -> not available
         self.tg.sent.clear()
         self.assertTrue(bot.run_check())
         self.assertEqual(self.tg.sent, [])
@@ -216,6 +239,26 @@ class AlertFlowTests(BotTestCase):
         bot.run_check()
         self.assertEqual(len(self.tg.sent), 2)
         self.assertIn("no longer available", self.tg.sent[1])
+
+    def test_default_rule_alerts_as_soon_as_vacancies(self):
+        bot = self.make()
+        self.say(bot, "/add AB1234 12345")  # 0 vac / 3 wait -> not available
+        self.tg.sent.clear()
+        self.ntu.set("AB1234", {"12345": (1, 5)})  # 1 vacancy, long waitlist
+        bot.run_check()
+        self.assertEqual(len(self.tg.sent), 1)
+        self.assertIn("VACANCY: AB1234 index 12345", self.tg.sent[0])
+        self.ntu.set("AB1234", {"12345": (0, 5)})
+        bot.run_check()
+        self.assertIn("no longer available", self.tg.sent[1])
+
+    def test_waitlist_rule_ignores_vacancies_below_waitlist(self):
+        bot = self.make()
+        self.say(bot, "/add AB1234 12345 yes")
+        self.tg.sent.clear()
+        self.ntu.set("AB1234", {"12345": (1, 5)})
+        bot.run_check()
+        self.assertEqual(self.tg.sent, [])
 
     def test_failed_alert_is_retried(self):
         bot = self.make()

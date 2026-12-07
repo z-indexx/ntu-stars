@@ -1,0 +1,3 @@
+* text=auto eol=lf
+state.enc binary
+tests/fixtures/* -text

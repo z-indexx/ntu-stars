@@ -1,0 +1,25 @@
+# Unit tests + leak check on every push. Uses no secrets.
+name: ci
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0            # full history for the leak check
+          persist-credentials: false
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -t . -v
+
+      - name: Leak check (tracked files + full history)
+        run: bash scripts/leak_check.sh --tree --history

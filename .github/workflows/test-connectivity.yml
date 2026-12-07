@@ -1,0 +1,32 @@
+# Can GitHub's runners reach NTU's page, NTUMods and Telegram?
+# The course input is PUBLIC: use a generic course you are NOT tracking.
+name: test-connectivity
+run-name: connectivity test
+
+on:
+  workflow_dispatch:
+    inputs:
+      course:
+        description: "A GENERIC course code you are NOT tracking (inputs are public)"
+        required: true
+        default: "LK5001"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  connectivity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Connectivity test
+        run: python3 -u scripts/connectivity.py
+        env:
+          COURSE: ${{ inputs.course }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

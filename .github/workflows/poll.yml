@@ -1,0 +1,52 @@
+# One run = one "shift" of the vacancy poller. Started by cron-job.org (watchdog,
+# every 15 min) and by the previous shift (self-dispatch near its end).
+# PUBLIC REPO: logs are public. The script prints only generic lines.
+name: poll
+run-name: poll shift
+
+on:
+  workflow_dispatch:
+    inputs:
+      shift_minutes:
+        description: "TESTING ONLY: shift length in minutes (leave blank for normal runs). Never put personal data here: inputs are public."
+        required: false
+        default: ""
+        type: string
+      poll_seconds:
+        description: "TESTING ONLY: seconds between checks (blank = 30)."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write   # commit state.enc
+  actions: write    # dispatch the next shift
+
+# At most one running shift plus one pending; a newer pending run replaces an
+# older pending one. Never cancel the running shift.
+concurrency:
+  group: poller
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out latest state
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # an explicit branch makes a pending run check out the branch tip when it
+          # starts (not the older commit from when it was queued), so it gets the latest state.enc
+          ref: ${{ github.ref_name }}
+
+      - name: Run shift
+        run: python3 -u -m starsbot.poller
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DATA_SOURCE: ${{ vars.DATA_SOURCE }}
+          SHIFT_MINUTES: ${{ inputs.shift_minutes }}
+          POLL_SECONDS: ${{ inputs.poll_seconds }}

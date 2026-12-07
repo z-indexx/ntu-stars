@@ -1,0 +1,8 @@
+# Never commit these (repo is PUBLIC)
+BUILD_PROMPT.md
+.env
+.env.*
+*.plain.json
+.leak_patterns.local
+__pycache__/
+*.pyc
